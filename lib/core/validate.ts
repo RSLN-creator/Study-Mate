@@ -287,6 +287,72 @@ export function validateCurriculum(input: YamlDocumentInput): ValidationReport {
     }
   }
 
+  // 实验课**不许把另一个实验写进 prerequisites**（`curriculum-designer` §三：验收的是
+  // 「哪些普通节点」）。验收链一旦套上实验，这条链就变成递归的，最后说不清这一课到底
+  // 验收了什么——学生读到的「这一课为哪几课服务」也就成了空话。
+  // **只报不拦**：这是结构提示，不是坏数据；盘上现存的这门课里就有几处，改了更好，
+  // 让整份大纲进不了门等于逼着人绕过门禁。
+  const experiments = new Set<string>();
+  for (const { node } of indexed) {
+    if (node.kind === '实验') experiments.add(String(node.id));
+  }
+  for (const { node, index } of indexed) {
+    if (node.kind !== '实验') continue;
+    for (const prerequisite of prerequisitesOf(node)) {
+      if (!experiments.has(prerequisite)) continue;
+      const hit = lookup(['nodes', index, 'prerequisites']);
+      problems.push({
+        file: input.file,
+        ...withColumn(hit.line, hit.column),
+        message: `${String(node.id)}: 实验课的前置里写了另一个实验 ${prerequisite}——`
+          + '实验验收的应该是普通节点；把「接着它的产物做」写进 practice，前置只留普通节点',
+        blocking: false,
+      });
+    }
+  }
+
+  // 层号回溯：`levelsOf`（lib/library.ts）把「到根的最长路径」算成层号，左栏与路线图
+  // 都把它印成「依赖深度 N」。位次往后走、层号反而变小，等于当场告诉学生
+  // 「上一层教过的东西，这一层用不到」——这正是「为什么现在讲这个」答不出来的地方。
+  // **只报不拦**：重排位次会改动课件文件名里的序号，那是另一件事，不该被门禁逼着做。
+  const depthOf = new Map<string, number>();
+  const prerequisitesById = new Map<string, string[]>();
+  for (const { node } of indexed) prerequisitesById.set(String(node.id), prerequisitesOf(node));
+  const depth = (id: string, seen: Set<string>): number => {
+    const cached = depthOf.get(id);
+    if (cached !== undefined) return cached;
+    if (seen.has(id)) return 0;                        // 成环时按 0 切断（与 levelsOf 同一条）
+    const prerequisites = (prerequisitesById.get(id) || []).filter((item) => prerequisitesById.has(item));
+    let value = 0;
+    if (prerequisites.length > 0) {
+      const next = new Set(seen);
+      next.add(id);
+      value = 1 + Math.max(...prerequisites.map((item) => depth(item, next)));
+    }
+    depthOf.set(id, value);
+    return value;
+  };
+  for (const id of ids) depth(id, new Set());
+  for (let position = 1; position < ids.length; position += 1) {
+    const previous = ids[position - 1];
+    const current = ids[position];
+    const before = depthOf.get(previous) as number;
+    const after = depthOf.get(current) as number;
+    if (after >= before) continue;
+    // 同层独立支线（两条线互不为祖先）是合法的换支，不算回溯；只有「明明在同一条链上、
+    // 却掉回更浅的一层」才是可疑的。
+    const { node, index } = indexed.find((item) => String(item.node.id) === current)!;
+    problems.push({
+      file: input.file,
+      ...withColumn(...(() => { const hit = lookup(['nodes', index, 'id']); return [hit.line, hit.column] as [number, number]; })()),
+      message: `${current}（第 ${position + 1} 位）的依赖深度是 ${after + 1}，`
+        + `比上一课 ${previous}（第 ${position} 位）的 ${before + 1} 还浅——`
+        + '位次往后、层号往回掉，读者会以为「上一层教过的东西这一层用不到」；'
+        + '要么把它前移到相同深度，要么补一条真实的前置关系',
+      blocking: false,
+    });
+  }
+
   // 环检测（Kahn 拓扑排序）：prerequisites 与 edges 合成一张有向图，DAG 是硬要求。
   // 排序不掉的节点就是环上的节点——比手写 DFS 的颜色标记稳，也没有递归深度问题。
   const graph = new Map<string, Set<string>>();

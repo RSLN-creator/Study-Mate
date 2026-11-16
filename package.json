@@ -61,6 +61,7 @@
     "test:installer": "node --test scripts/tests/test_installer.mjs scripts/tests/test_bundle.mjs",
     "style:lesson": "node scripts/tools/lesson-style-check.mjs",
     "readability": "node scripts/tools/lesson-readability.mjs",
+    "prose:check": "node scripts/tools/prose-check.mjs",
     "raters": "node scripts/tools/rater-agreement.mjs",
     "recite": "node scripts/tools/recite-score.mjs",
     "recite:table": "node scripts/tools/recite-from-table.mjs",

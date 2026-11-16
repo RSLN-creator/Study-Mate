@@ -220,3 +220,71 @@ test('面包屑的宽度上限按全角字算（em），不按 ch', () => {
     && decl(rule, 'text-overflow') === 'ellipsis' && decl(rule, 'white-space') === 'nowrap');
   assert.ok(ellipsis, '面包屑的省略要靠 text-overflow: ellipsis + white-space: nowrap，这两条别丢');
 });
+
+/* ── 正文的段落与从属缩进（规范 §九 F）────────────────────────────────────
+   取值抄自学生本地 docx 的全局样式（`L-样式样板.docx` 的 LBody 与 List 族）：
+   首行缩进 2 字符、每级缩进 2 字符、行距 1.5、两端对齐。
+   为什么值得一条会失败的测试：这四样坏了全都「看着还成」——
+     · 缩进从 em 改成 px，字号一调就不是「两格」了；
+     · 行距从无单位改成 px，字大一行也不跟着高；
+     · 缩进规则被更特异的规则盖掉，段落读起来就是一整块；
+     · 列表的层级缩进各写各的，二级比一级还窄。
+   这几条都是**取值与顺序**，静态读 CSS 读得出来，所以断在这里。 */
+
+/** 取一条 token 的字面值（去掉 var() 包装；没有 fallback 就是 null）。 */
+function tokenValue(name) {
+  const entry = TOKENS.get(name);
+  assert.ok(entry, `token ${name} 没了（规范 §九 F 的唯一落点）`);
+  return String(entry.fallback ?? '').trim();
+}
+
+test('首行缩进是 2 个字符，写成 em 不写 px', () => {
+  const value = tokenValue('--smb-indent-first');
+  assert.equal(value, '2em',
+    `首行缩进要正好两个字（2em）：现在是 ${value}。写 px 只在 14px 字号下对，学生一调字号就不是两格了`);
+  const rule = RULES.find((item) => /\.smb-doc p$/.test(item.selector.replace(/\s+/g, ' ').trim()));
+  assert.ok(rule, '找不到 .smb-doc p 这条规则（正文段落的唯一落点）');
+  assert.equal(decl(rule, 'text-indent'), 'var(--smb-indent-first)',
+    `正文段落要引 --smb-indent-first，不要就地写数字：现在是 ${decl(rule, 'text-indent')}`);
+});
+
+test('从属层级每级缩进 2 个字符，且只有一个出处', () => {
+  assert.equal(tokenValue('--smb-indent-step'), '2em',
+    `每级缩进要正好两个字（2em）：现在是 ${tokenValue('--smb-indent-step')}`);
+  const listRules = RULES.filter((rule) => /\.smb-doc (ul|ol)/.test(rule.selector));
+  assert.ok(listRules.length >= 1, '找不到 .smb-doc ul / ol 的规则');
+  const bad = [];
+  for (const rule of listRules) {
+    const value = decl(rule, 'padding-left');
+    if (value === null) continue;
+    if (value !== 'var(--smb-indent-step)') bad.push(`${rule.selector} → padding-left: ${value}`);
+  }
+  assert.deepEqual(bad, [],
+    `列表的层级缩进只许引 --smb-indent-step（原来那处写死 1.4em，与「一级两个字」对不上）：\n  ${bad.join('\n  ')}`);
+});
+
+test('行距是 1.5 倍，写成无单位倍数不写 px', () => {
+  const value = tokenValue('--smb-leading');
+  assert.equal(value, '1.5',
+    `行距要 1.5 倍（模板 line=360 lineRule=auto）：现在是 ${value}`);
+  const rule = RULES.find((item) => /\.smb-doc p$/.test(item.selector.replace(/\s+/g, ' ').trim()));
+  assert.equal(decl(rule, 'line-height'), 'var(--smb-leading)',
+    `正文段落要引 --smb-leading：现在是 ${decl(rule, 'line-height')}`);
+});
+
+test('成段正文两端对齐，而块内的段落不缩进、不对齐', () => {
+  const rule = RULES.find((item) => /\.smb-doc p$/.test(item.selector.replace(/\s+/g, ' ').trim()));
+  assert.equal(decl(rule, 'text-align'), 'justify',
+    `中文正文右边缘要齐平（模板 jc=both）：现在是 ${decl(rule, 'text-align')}`);
+
+  // 反向：块里的段落必须被拉回左对齐、无缩进。没有这一条，提示卡与列表项里的文字
+  // 会跟着首行缩进走，缩进叠在容器自己的边框/边距上，层级反而看不出来。
+  const reset = RULES.find((item) => decl(item, 'text-indent') === '0'
+    && decl(item, 'text-align') === 'left');
+  assert.ok(reset, '找不到「块内段落不缩进」那条复位规则（.smb-doc li p / .smb-note p …）');
+  const selectors = reset.selector.replace(/\s+/g, ' ');
+  for (const needed of ['.smb-doc li p', '.smb-note p', '.smb-practice p']) {
+    assert.ok(selectors.includes(needed),
+      `复位规则里少了 ${needed}——块里的段落会跟着正文首行缩进：${selectors}`);
+  }
+});

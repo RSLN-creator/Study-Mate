@@ -504,3 +504,82 @@ test('清单一条标记都没有：每个节点都报「指不出一处来源�
   assert.ok(find(report, '2 条来源条目没写「服务 <节点 id>」'));
   assert.equal(report.blocking, false);
 });
+
+/* ── 结构提示：实验不许验收实验；层号不许回溯 ───────────────────────────
+   两条都是 2026-11-15 课时审计（学生原话：「我完全无法理解它做课程分类第一层、
+   第二层、第三层的逻辑，它的逻辑是不是都分错了？」）里落下来的。它们**只提醒、
+   不阻断**——重排位次会改动课件文件名里的序号，那是另一件事；把整份大纲挡在门外
+   只会让人绕过门禁。但判据必须真的会报，不然就是哑的：下面每条都配了一个反例
+   （触发）与一个正例（不触发）。 */
+
+test('实验课的前置里写了另一个实验：提示，且点名是哪一个', () => {
+  const text = [
+    'nodes:',
+    '  - { id: a, title: A, objective: 甲, kind: 概念, practice: "以讲为主", prerequisites: [] }',
+    '  - { id: b, title: B, objective: 乙, kind: 概念, practice: "以讲为主", prerequisites: [a] }',
+    '  - { id: e1, title: 实验一, objective: 丙, kind: 实验, practice: "以练为主", prerequisites: [b] }',
+    '  - { id: e2, title: 实验二, objective: 丁, kind: 实验, practice: "以练为主", prerequisites: [e1, b] }',
+    'edges: []',
+    '',
+  ].join('\n');
+  const report = validateCurriculum({
+    file: 'demo/curriculum.yaml', text, value: parseFixture(text), schema: CURRICULUM_SCHEMA,
+  });
+  const problem = find(report, '实验课的前置里写了另一个实验 e1');
+  assert.ok(problem, `没有报出「实验验收实验」：${JSON.stringify(messages(report))}`);
+  assert.equal(problem.blocking, false, '这条只提醒，不进阻断');
+  assert.match(problem.message, /e2/, '要说清是哪个实验的前置');
+});
+
+test('实验课的前置全是普通节点时，这条不报（反例：判据有分辨力）', () => {
+  const text = [
+    'nodes:',
+    '  - { id: a, title: A, objective: 甲, kind: 概念, practice: "以讲为主", prerequisites: [] }',
+    '  - { id: b, title: B, objective: 乙, kind: 实操, practice: "讲练并重", prerequisites: [a] }',
+    '  - { id: e1, title: 实验一, objective: 丙, kind: 实验, practice: "以练为主", prerequisites: [a, b] }',
+    'edges: []',
+    '',
+  ].join('\n');
+  const report = validateCurriculum({
+    file: 'demo/curriculum.yaml', text, value: parseFixture(text), schema: CURRICULUM_SCHEMA,
+  });
+  assert.equal(find(report, '实验课的前置里写了另一个实验'), undefined,
+    `不该报：${JSON.stringify(messages(report))}`);
+});
+
+test('位次往后、层号往回掉：提示，并给出两边的深度', () => {
+  // a→b→c 是一条深链；d 只依赖 a，却排在 c 后面——位次第 4、深度却是 2。
+  const text = [
+    'nodes:',
+    '  - { id: a, title: A, objective: 甲, kind: 概念, practice: "以讲为主", prerequisites: [] }',
+    '  - { id: b, title: B, objective: 乙, kind: 概念, practice: "以讲为主", prerequisites: [a] }',
+    '  - { id: c, title: C, objective: 丙, kind: 概念, practice: "以讲为主", prerequisites: [b] }',
+    '  - { id: d, title: D, objective: 丁, kind: 概念, practice: "以讲为主", prerequisites: [a] }',
+    'edges: []',
+    '',
+  ].join('\n');
+  const report = validateCurriculum({
+    file: 'demo/curriculum.yaml', text, value: parseFixture(text), schema: CURRICULUM_SCHEMA,
+  });
+  const problem = find(report, '依赖深度是 2');
+  assert.ok(problem, `没有报出层号回溯：${JSON.stringify(messages(report))}`);
+  assert.equal(problem.blocking, false);
+  assert.match(problem.message, /d（第 4 位）/, '要点名掉回去的那一课与它的位次');
+  assert.match(problem.message, /c（第 3 位）的 3/, '要给出上一课的深度，读者才知道差多少');
+});
+
+test('层号一路不走回头路时，这条不报（反例：判据有分辨力）', () => {
+  const text = [
+    'nodes:',
+    '  - { id: a, title: A, objective: 甲, kind: 概念, practice: "以讲为主", prerequisites: [] }',
+    '  - { id: b, title: B, objective: 乙, kind: 概念, practice: "以讲为主", prerequisites: [a] }',
+    '  - { id: c, title: C, objective: 丙, kind: 概念, practice: "以讲为主", prerequisites: [b] }',
+    'edges: []',
+    '',
+  ].join('\n');
+  const report = validateCurriculum({
+    file: 'demo/curriculum.yaml', text, value: parseFixture(text), schema: CURRICULUM_SCHEMA,
+  });
+  assert.equal(find(report, '的依赖深度是'), undefined,
+    `不该报：${JSON.stringify(messages(report))}`);
+});
