@@ -263,13 +263,20 @@ test('从属层级每级缩进 2 个字符，且只有一个出处', () => {
     `列表的层级缩进只许引 --smb-indent-step（原来那处写死 1.4em，与「一级两个字」对不上）：\n  ${bad.join('\n  ')}`);
 });
 
-test('行距是 1.5 倍，写成无单位倍数不写 px', () => {
-  const value = tokenValue('--smb-leading');
-  assert.equal(value, '1.5',
-    `行距要 1.5 倍（模板 line=360 lineRule=auto）：现在是 ${value}`);
+test('正文行距取官方那一档，不按 docx 的 1.5 倍压窄', () => {
+  // **这条是改了主意的记录，别按旧注释改回去。** 一开始我照 docx 的
+  // `w:spacing w:line="360" w:lineRule="auto"`（1.5 倍）设了 `--smb-leading: 1.5`，
+  // 实测 14px 正文落到 **21px**——比官方 DSH 的 24px 还窄 3px，屏幕上行距反而更挤。
+  // 那 1.5 倍是给 10.5pt 印刷排的，直接搬到屏幕上是错的。
+  // 所以：**段落上不许再写 line-height**，让它继承 `.smb-root` 的
+  // `--smb-lh-body`（官方绝对 px，= 字号 + 10px）。下面同时断「没写」和「写了也对」。
   const rule = RULES.find((item) => /\.smb-doc p$/.test(item.selector.replace(/\s+/g, ' ').trim()));
-  assert.equal(decl(rule, 'line-height'), 'var(--smb-leading)',
-    `正文段落要引 --smb-leading：现在是 ${decl(rule, 'line-height')}`);
+  assert.ok(rule, '找不到 .smb-doc p 这条规则（正文段落的唯一落点）');
+  const value = decl(rule, 'line-height');
+  assert.equal(value, null,
+    `段落上不该写 line-height（它会覆盖官方的 24px，实测那样是 21px，更挤）：现在是 ${value}`);
+  assert.equal(TOKENS.has('--smb-leading'), false,
+    '--smb-leading 已经废弃（行距取官方那一档），别再把它加回来');
 });
 
 test('成段正文两端对齐，而块内的段落不缩进、不对齐', () => {
