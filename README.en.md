@@ -2,6 +2,8 @@
 
 <h1 align="center">StudyMate</h1>
 
+> **This personal fork is frozen, with no long-term maintenance commitment.** Source and history remain available. See [project status](PROJECT_STATUS.md). This decision does not affect the independent maintenance of [upstream Study-Mate](https://github.com/Miaotofu01/Study-Mate).
+
 <p align="center"><b>Your AI study partner: make a plan, explain the ideas, build projects, and master a subject</b></p>
 
 <p align="center">
@@ -27,7 +29,7 @@ This project started as something I vibe-coded for my own use, and I never expec
 
 It works reasonably well today, but it is still far from what I have in mind.
 
-I don't think that does justice to all the trust and stars it has received. I'm going to face these problems head-on, review and rewrite every file by hand, and make the experience better in future updates. Thanks to everyone for using and supporting it. If you have any suggestions, please open an issue. This project will be maintained for the long term.
+The preceding preface retains the upstream project's development background. This personal fork is now frozen and has no long-term maintenance commitment; see [project status](PROJECT_STATUS.md).
 
 ## Quick Start
 
